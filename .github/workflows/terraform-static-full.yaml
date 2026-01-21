@@ -30,6 +30,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         name: Run tf format
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.3.7'
       - run: terraform fmt -check -no-color -recursive
       - run:  |
           echo "### Failing files:" >> $GITHUB_STEP_SUMMARY
@@ -43,6 +46,9 @@ jobs:
         working-directory: ./
     steps:
       - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: '1.3.7'
       - uses: actions/cache@v6
         name: Cache plugin dir
         with:
