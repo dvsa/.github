@@ -39722,65 +39722,66 @@ var __importStar = (this && this.__importStar) || (function () {
         return result;
     };
 })();
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.failOnTestErrors = exports.failOnTestFailures = exports.calculatePassPercentage = void 0;
 exports.run = run;
 const core = __importStar(__nccwpck_require__(7484));
 const reader_1 = __nccwpck_require__(2804);
-function run() {
-    return __awaiter(this, void 0, void 0, function* () {
-        var _a;
-        try {
-            const filePath = core.getInput('file-path', { required: true });
-            const reportPath = core.getInput('report-path', { required: true });
-            core.debug(`file-path: ${filePath}`);
-            core.debug(`report-path: ${filePath}`);
-            const results = yield (0, reader_1.parse)((0, reader_1.read)(filePath));
-            const passPercentage = (0, exports.calculatePassPercentage)(results);
-            yield core.summary.addHeading('Test Results')
-                .addTable([
-                [{ data: 'Tests', header: true }, { data: 'Failures', header: true }, { data: 'Errors', header: true }, { data: 'Skipped', header: true }, { data: 'Pass Rate', header: true }],
-                [results.tests.toString(), results.failures.toString(), results.errors.toString(), results.skipped.toString(), `${passPercentage.toFixed(2)}%`]
-            ])
-                .addLink('View Test Results report', reportPath)
-                .write();
-            core.debug(`Results: ${JSON.stringify(results)}`);
-            const passThreshold = parseFloat(core.getInput('pass-percentage'));
-            // If pass-percentage is set, use only that criteria
-            if (passThreshold > 0) {
-                if (passPercentage < passThreshold) {
-                    core.setFailed(`Pass percentage ${passPercentage.toFixed(2)}% is below threshold of ${passThreshold}%`);
-                }
-                else {
-                    core.info(`Pass percentage ${passPercentage.toFixed(2)}% meets or exceeds threshold of ${passThreshold}%`);
-                }
+async function run() {
+    try {
+        const filePath = core.getInput('file-path', { required: true });
+        const reportPath = core.getInput('report-path', { required: true });
+        core.debug(`file-path: ${filePath}`);
+        core.debug(`report-path: ${filePath}`);
+        const results = await (0, reader_1.parse)((0, reader_1.read)(filePath));
+        const passPercentage = (0, exports.calculatePassPercentage)(results);
+        await core.summary
+            .addHeading('Test Results')
+            .addTable([
+            [
+                { data: 'Tests', header: true },
+                { data: 'Failures', header: true },
+                { data: 'Errors', header: true },
+                { data: 'Skipped', header: true },
+                { data: 'Pass Rate', header: true }
+            ],
+            [
+                results.tests.toString(),
+                results.failures.toString(),
+                results.errors.toString(),
+                results.skipped.toString(),
+                `${passPercentage.toFixed(2)}%`
+            ]
+        ])
+            .addLink('View Test Results report', reportPath)
+            .write();
+        core.debug(`Results: ${JSON.stringify(results)}`);
+        const passThreshold = parseFloat(core.getInput('pass-percentage'));
+        // If pass-percentage is set, use only that criteria
+        if (passThreshold > 0) {
+            if (passPercentage < passThreshold) {
+                core.setFailed(`Pass percentage ${passPercentage.toFixed(2)}% is below threshold of ${passThreshold}%`);
             }
             else {
-                // Only check individual failure conditions if pass-percentage is not set
-                if (yield (0, exports.failOnTestFailures)(results)) {
-                    core.setFailed('Test failures found');
-                }
-                else if (yield (0, exports.failOnTestErrors)(results)) {
-                    core.setFailed('Test errors found');
-                }
-                else {
-                    core.info('All checks passed successfully');
-                }
+                core.info(`Pass percentage ${passPercentage.toFixed(2)}% meets or exceeds threshold of ${passThreshold}%`);
             }
         }
-        catch (error) {
-            core.setFailed(`${(_a = error === null || error === void 0 ? void 0 : error.message) !== null && _a !== void 0 ? _a : error}`);
+        else {
+            // Only check individual failure conditions if pass-percentage is not set
+            if (await (0, exports.failOnTestFailures)(results)) {
+                core.setFailed('Test failures found');
+            }
+            else if (await (0, exports.failOnTestErrors)(results)) {
+                core.setFailed('Test errors found');
+            }
+            else {
+                core.info('All checks passed successfully');
+            }
         }
-    });
+    }
+    catch (error) {
+        core.setFailed(`${error?.message ?? error}`);
+    }
 }
 const calculatePassPercentage = (results) => {
     const totalRun = results.tests - results.skipped;
@@ -39790,50 +39791,41 @@ const calculatePassPercentage = (results) => {
     return (passed / totalRun) * 100;
 };
 exports.calculatePassPercentage = calculatePassPercentage;
-const failOnTestFailures = (results) => __awaiter(void 0, void 0, void 0, function* () {
+const failOnTestFailures = async (results) => {
     const fail_on_test_failures = core.getInput('fail-on-test-failures') === 'true';
     if (!fail_on_test_failures) {
         return false;
     }
     return results.failures > 0;
-});
+};
 exports.failOnTestFailures = failOnTestFailures;
-const failOnTestErrors = (results) => __awaiter(void 0, void 0, void 0, function* () {
+const failOnTestErrors = async (results) => {
     const fail_on_test_errors = core.getInput('fail-on-test-errors') === 'true';
     if (!fail_on_test_errors) {
         return false;
     }
     return results.errors > 0;
-});
+};
 exports.failOnTestErrors = failOnTestErrors;
 
 
 /***/ }),
 
 /***/ 2804:
-/***/ (function(__unused_webpack_module, exports, __nccwpck_require__) {
+/***/ ((__unused_webpack_module, exports, __nccwpck_require__) => {
 
 "use strict";
 
-var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, generator) {
-    function adopt(value) { return value instanceof P ? value : new P(function (resolve) { resolve(value); }); }
-    return new (P || (P = Promise))(function (resolve, reject) {
-        function fulfilled(value) { try { step(generator.next(value)); } catch (e) { reject(e); } }
-        function rejected(value) { try { step(generator["throw"](value)); } catch (e) { reject(e); } }
-        function step(result) { result.done ? resolve(result.value) : adopt(result.value).then(fulfilled, rejected); }
-        step((generator = generator.apply(thisArg, _arguments || [])).next());
-    });
-};
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.read = exports.parse = void 0;
 const xmldom_1 = __nccwpck_require__(8351);
 const fs_1 = __nccwpck_require__(9896);
-const parse = (xml) => __awaiter(void 0, void 0, void 0, function* () {
+const parse = async (xml) => {
     let doc;
     try {
         doc = new xmldom_1.DOMParser().parseFromString(xml, 'text/xml');
     }
-    catch (_a) {
+    catch {
         throw new Error('Invalid XML');
     }
     const root = doc.documentElement;
@@ -39851,7 +39843,7 @@ const parse = (xml) => __awaiter(void 0, void 0, void 0, function* () {
         errors: errors ? parseInt(errors) : 0,
         skipped: skipped ? parseInt(skipped) : 0
     };
-});
+};
 exports.parse = parse;
 const read = (path) => {
     return (0, fs_1.readFileSync)(path, 'utf8');

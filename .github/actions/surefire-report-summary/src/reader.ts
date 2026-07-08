@@ -1,9 +1,8 @@
-import { DOMParser } from '@xmldom/xmldom'
-import { readFileSync } from 'fs';
-import { Results } from './types';
+import {DOMParser} from '@xmldom/xmldom'
+import {readFileSync} from 'fs'
+import {Results} from './types'
 
-
-export const parse = async (xml:string): Promise<Results> => {
+export const parse = async (xml: string): Promise<Results> => {
   let doc
   try {
     doc = new DOMParser().parseFromString(xml, 'text/xml')
@@ -23,9 +22,8 @@ export const parse = async (xml:string): Promise<Results> => {
     errors: errors ? parseInt(errors) : 0,
     skipped: skipped ? parseInt(skipped) : 0
   }
-};
-
-export const read = (path: string): string => { 
-    return readFileSync(path, 'utf8');
 }
 
+export const read = (path: string): string => {
+  return readFileSync(path, 'utf8')
+}
