@@ -1,0 +1,73 @@
+name: Release Please (callable)
+
+# Reusable `workflow_call` variant of release-please for repos that want to
+# orchestrate release-please from their own ci.yml / cd.yml rather than let
+# this repo's own `release-please.yaml` run on `push: main`. Both coexist.
+#
+# Invoke from a repo via:
+#   jobs:
+#     release:
+#       uses: dvsa/.github/.github/workflows/release-please-call.yaml@v7
+#       with:
+#         target-branch: ${{ github.ref_name }}
+#       permissions:
+#         contents: write
+#         pull-requests: write
+
+on:
+  workflow_call:
+    inputs:
+      target-branch:
+        description: Branch to release from.
+        required: true
+        type: string
+        default: 'main'
+      release-type:
+        description: release-please release-type.
+        required: false
+        type: string
+        default: 'node'
+      config-file:
+        description: Optional release-please config file path.
+        required: false
+        type: string
+        default: ''
+      manifest-file:
+        description: Optional release-please manifest file path.
+        required: false
+        type: string
+        default: ''
+    outputs:
+      release_created:
+        value: ${{ jobs.release-please.outputs.release_created }}
+      tag_name:
+        value: ${{ jobs.release-please.outputs.tag_name }}
+
+jobs:
+  release-please:
+    name: Release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Ensure labels exist
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh label create "autorelease: tagged" --color ededed --force
+          gh label create "autorelease: pending" --color ededed --force
+
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          release-type: ${{ inputs.release-type }}
+          target-branch: ${{ inputs.target-branch }}
+          config-file: ${{ inputs.config-file }}
+          manifest-file: ${{ inputs.manifest-file }}

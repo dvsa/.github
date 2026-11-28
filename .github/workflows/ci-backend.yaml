@@ -1,0 +1,142 @@
+name: Backend CI
+
+# Reusable workflow for DVSA Node/TypeScript backend services.
+# Runs type-check, build, lint, and tests with coverage, then uploads the
+# `artifacts/` directory for downstream consumers (e.g. deploy jobs).
+#
+# Invoke from a repo via:
+#   jobs:
+#     ci:
+#       uses: dvsa/.github/.github/workflows/ci-backend.yaml@v7
+#       secrets: inherit
+
+on:
+  workflow_call:
+    inputs:
+      dynamodb:
+        description: Require an install of Serverless DynamoDB.
+        type: boolean
+        required: false
+        default: false
+      node-version:
+        description: Node version override. Empty uses the project's .nvmrc.
+        type: string
+        required: false
+        default: ''
+      coverage-summary-path:
+        description: Path to Jest coverage summary JSON for the job summary.
+        type: string
+        required: false
+        default: 'coverage/coverage-summary.json'
+      artifact-name:
+        description: >-
+          Name under which to upload the build artifact. Leave at the default
+          to get a per-run name, or pass a stable value (e.g. 'service-artifact')
+          so a downstream deploy workflow can download it by a known name.
+        type: string
+        required: false
+        default: ''
+    outputs:
+      artifact-name:
+        description: The actual name used when uploading the build artifact.
+        value: ${{ jobs.run-ci.outputs.artifact-name }}
+    secrets:
+      ACCESS_TOKEN:
+        description: GitHub token for private npm registry (GitHub Packages).
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  run-ci:
+    name: Lint, test, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      artifact-name: ${{ steps.artifact-name.outputs.name }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve artifact name
+        id: artifact-name
+        env:
+          OVERRIDE: ${{ inputs.artifact-name }}
+          REPO_NAME: ${{ github.event.repository.name }}
+          PR_OR_RUN: ${{ github.event.pull_request.number || github.run_id }}
+        run: |
+          if [ -n "$OVERRIDE" ]; then
+            printf 'name=%s\n' "$OVERRIDE" >> "$GITHUB_OUTPUT"
+          else
+            printf 'name=%s-artifacts-%s\n' "$REPO_NAME" "$PR_OR_RUN" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install dependencies
+        uses: dvsa/.github/.github/actions/install-deps@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Configure npm authentication
+        if: ${{ env.ACCESS_TOKEN != '' }}
+        env:
+          ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
+        run: echo "//npm.pkg.github.com/:_authToken=$ACCESS_TOKEN" >> ~/.npmrc
+
+      - name: Install Serverless DynamoDB
+        if: ${{ inputs.dynamodb }}
+        run: npx --yes serverless dynamodb install
+
+      - name: TypeScript compile check
+        run: npx tsc --noEmit
+
+      - name: Build and package
+        run: npm run package
+
+      - name: Lint
+        run: |
+          if npm run | grep -qE '^ *lint$'; then
+            # Biome 2.x supports --reporter=github for inline PR annotations;
+            # fall back silently if the local script already sets a reporter.
+            npm run lint -- --reporter=github || npm run lint
+          else
+            echo "::warning::No lint script defined; skipping."
+          fi
+
+      - name: Test with coverage
+        run: npm run test:coverage
+
+      - name: Coverage summary
+        if: ${{ always() }}
+        env:
+          SUMMARY_PATH: ${{ inputs.coverage-summary-path }}
+        run: |
+          if [ ! -f "$SUMMARY_PATH" ]; then
+            echo "::warning::Coverage summary not found at $SUMMARY_PATH"
+            exit 0
+          fi
+          read -r L F S B < <(node -e '
+            const s=require(process.env.SUMMARY_PATH).total;
+            process.stdout.write([s.lines.pct, s.functions.pct, s.statements.pct, s.branches.pct].join(" "));
+          ')
+          {
+            echo "## Test coverage"
+            echo
+            echo "| Metric | Covered |"
+            echo "| --- | ---: |"
+            echo "| Lines | ${L}% |"
+            echo "| Functions | ${F}% |"
+            echo "| Statements | ${S}% |"
+            echo "| Branches | ${B}% |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifacts
+        if: ${{ always() && hashFiles('artifacts/*') != '' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.artifact-name.outputs.name }}
+          retention-days: 5
+          overwrite: true
+          path: |
+            artifacts/*

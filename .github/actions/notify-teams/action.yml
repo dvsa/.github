@@ -1,0 +1,108 @@
+name: Send Teams Notification
+description: 'Send an Adaptive Card notification to a Microsoft Teams channel via an Incoming Webhook.'
+
+inputs:
+  webhook_url:
+    description: 'The Teams Incoming Webhook URL. Must be a repository/environment secret.'
+    required: true
+  information:
+    description: 'Extended information rendered in the card (plain text).'
+    required: false
+    default: ''
+  ipa-link:
+    description: 'Optional URL to the built .ipa file to link from the card.'
+    required: false
+    default: ''
+  qr-link:
+    description: 'Optional URL to a QR code image for the .ipa download.'
+    required: false
+    default: ''
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Microsoft Teams Notification
+      shell: bash
+      env:
+        WEBHOOK_URL: ${{ inputs.webhook_url }}
+        INFORMATION: ${{ inputs.information }}
+        IPA_LINK:    ${{ inputs.ipa-link }}
+        QR_LINK:     ${{ inputs.qr-link }}
+        JOB_STATUS:  ${{ job.status }}
+      run: |
+        set -euo pipefail
+
+        case "$JOB_STATUS" in
+          failure)   COLOR=attention ;;
+          cancelled) COLOR=warning ;;
+          *)         COLOR=good ;;
+        esac
+
+        # Build the Adaptive Card payload with jq --arg so every value is
+        # JSON-escaped at the string boundary — no interpolation into the
+        # literal template, no injection via newlines/quotes in inputs.
+        PAYLOAD=$(jq -n \
+          --arg status      "$JOB_STATUS" \
+          --arg color       "$COLOR" \
+          --arg information "$INFORMATION" \
+          --arg repository  "$GITHUB_REPOSITORY" \
+          --arg workflow    "$GITHUB_WORKFLOW" \
+          --arg branch      "$GITHUB_REF_NAME" \
+          --arg actor       "$GITHUB_ACTOR" \
+          --arg run_url     "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+          --arg ipa_link    "$IPA_LINK" \
+          --arg qr_link     "$QR_LINK" '
+          def text($t):   { type: "TextBlock", text: $t };
+          def bold($t):   { type: "TextBlock", size: "Large", weight: "Bolder", text: $t };
+
+          def openUrl($title; $url):
+            { type: "ActionSet",
+              actions: [ { type: "Action.OpenUrl", title: $title, url: $url } ] };
+
+          {
+            type: "message",
+            attachments: [{
+              contentType: "application/vnd.microsoft.card.adaptive",
+              content: {
+                "$schema": "http://adaptivecards.io/schemas/adaptive-card.json",
+                version: "1.4",
+                type: "AdaptiveCard",
+                body: [
+                  { type: "ColumnSet",
+                    columns: [
+                      { width: "100px",
+                        items: [ { type: "Image",
+                                   url: ("https://raw.githubusercontent.com/Skitionek/notify-microsoft-teams/master/icons/" + $status + ".png"),
+                                   size: "stretch" } ] },
+                      { width: "stretch",
+                        verticalContentAlignment: "center",
+                        items: (
+                          [ bold($workflow) ] +
+                          ( if $information != "" then [ bold("Env & Version: " + $information) ] else [] end ) +
+                          [ text("**Repository:** " + $repository),
+                            text("**Branch:** "     + $branch),
+                            text("**Who:** "        + $actor),
+                            (text("**Status:** " + $status) + { color: $color }) ]
+                        ) }
+                    ] },
+                  { type: "ColumnSet",
+                    columns: [
+                      ( if $qr_link != "" then
+                          { width: "100px",
+                            items: [ { type: "Image", url: $qr_link, size: "stretch" } ] }
+                        else empty end ),
+                      { width: "stretch",
+                        items: (
+                          [ openUrl("View Workflow"; $run_url) ] +
+                          ( if $ipa_link != "" then [ openUrl("Get .ipa file"; $ipa_link) ] else [] end )
+                        ) }
+                    ] }
+                ]
+              }
+            }]
+          }')
+
+        curl --fail --silent --show-error \
+          -H "Content-Type: application/json" \
+          --data-binary "$PAYLOAD" \
+          "$WEBHOOK_URL"

@@ -1,0 +1,64 @@
+name: 'Check S3 for Artefacts'
+description: 'Check whether a prefix (and optionally a matching object) exists in an S3 bucket.'
+
+inputs:
+  bucket:
+    required: true
+    description: 'The S3 Bucket to check'
+  path:
+    required: true
+    description: 'The path prefix to check in the bucket'
+  file_type:
+    required: true
+    description: 'The file extension/suffix the object must end with (e.g. ".zip")'
+
+outputs:
+  s3_existence:
+    description: 'YES if the prefix returns any listing, NO otherwise.'
+    value: ${{ steps.s3_path.outputs.existence }}
+  file_existence:
+    description: 'YES if a matching object was found, NO otherwise.'
+    value: ${{ steps.s3_file.outputs.existence }}
+
+runs:
+  using: 'composite'
+  steps:
+    - name: Check S3 path exists
+      id: s3_path
+      shell: bash
+      env:
+        BUCKET: ${{ inputs.bucket }}
+        PATH_PREFIX: ${{ inputs.path }}
+      run: |
+        set -euo pipefail
+        if aws s3 ls "s3://${BUCKET}/${PATH_PREFIX}" >/dev/null 2>&1; then
+          echo "existence=YES" >> "$GITHUB_OUTPUT"
+        else
+          echo "existence=NO"  >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Check S3 file exists
+      id: s3_file
+      shell: bash
+      env:
+        BUCKET: ${{ inputs.bucket }}
+        PATH_PREFIX: ${{ inputs.path }}
+        FILE_TYPE: ${{ inputs.file_type }}
+      run: |
+        set -euo pipefail
+        # Build the JMESPath filter via jq --arg + tojson so the user-supplied
+        # strings land inside the query as JSON-quoted literals (backticks in
+        # JMESPath require JSON values, not raw strings — raw text fails to
+        # parse). This also neutralises injection into the --query expression.
+        query=$(jq -nr --arg p "$PATH_PREFIX" --arg t "$FILE_TYPE" \
+          '"Contents[?contains(Key, `\($p | tojson)`) && ends_with(Key, `\($t | tojson)`)].{Key:Key,LastModified:LastModified}"')
+        object=$(aws s3api list-objects-v2 \
+          --bucket "$BUCKET" \
+          --query "$query" \
+          --output json | jq -r 'sort_by(.LastModified) | last | .Key // "null"')
+        if [ "$object" != "null" ] && [ -n "$object" ]; then
+          echo "existence=YES" >> "$GITHUB_OUTPUT"
+          echo "Object Found: https://${BUCKET}.s3.eu-west-1.amazonaws.com/${object}" >> "$GITHUB_STEP_SUMMARY"
+        else
+          echo "existence=NO"  >> "$GITHUB_OUTPUT"
+        fi

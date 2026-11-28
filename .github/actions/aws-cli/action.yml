@@ -1,17 +1,48 @@
 name: aws-cli
 
+# DEPRECATED. See DEPRECATED.md in this directory. The replacement is to write
+# your own `run: aws …` step after assuming credentials with the `aws-auth`
+# composite. This action will be removed after the RFC-001 §7 grace period.
+#
+# Security notes for the remaining grace-period callers:
+#   - Inputs are passed via `env:`, not YAML-interpolated into the `run:`
+#     body, so a value containing shell metacharacters can no longer escape
+#     out of the step at YAML-expansion time. The step is still an arbitrary
+#     AWS CLI runner by design; callers MUST NOT pass untrusted strings
+#     (PR titles, issue bodies, workflow_dispatch inputs sourced from
+#     untrusted actors, etc.) through `command`.
+#   - The action no longer runs `actions/checkout`. Callers that need the
+#     working tree must check out the repo themselves in a prior step.
+#   - Quoted arguments regress during the grace period: `--bucket "my bucket"`
+#     word-splits into literal quotes. See DEPRECATED.md. Callers relying on
+#     quoted args should migrate to the plain `run: aws …` replacement now.
+
 inputs:
   command:
     type: string
-    description: Command to be invoked by AWS CLI
+    description: Arguments to pass to `aws` (deprecated — write your own `run: aws …` step after aws-auth instead).
     required: true
 
 runs:
   using: 'composite'
   steps:
-    - name: Checkout code
-      uses: actions/checkout@v7
+    - name: Deprecation warning
+      shell: bash
+      run: |
+        echo "::warning title=Deprecated action::" \
+             "dvsa/.github/.github/actions/aws-cli is deprecated. Replace it with a " \
+             "'run: aws …' step after dvsa/.github/.github/actions/aws-auth. " \
+             "See .github/actions/aws-cli/DEPRECATED.md."
 
     - name: Invoke AWS CLI command
-      run: aws ${{ inputs.command }}
       shell: bash
+      env:
+        AWS_CLI_ARGS: ${{ inputs.command }}
+      run: |
+        set -euo pipefail
+        # Intentional unquoted expansion: callers pass a single string of
+        # space-separated args, and the historical API relies on shell
+        # word-splitting to break them apart. This kills the YAML-paste
+        # injection class (shellcheck SC2086 is expected).
+        # shellcheck disable=SC2086
+        aws $AWS_CLI_ARGS
