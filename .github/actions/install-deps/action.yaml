@@ -6,12 +6,10 @@ inputs:
     description: >-
       Node version used to install dependencies. Leave empty (the default) to use the project's .nvmrc,
       or the latest Node if there isn't one.
-    type: string
     required: false
     default: ''
   npm-version:
     description: NPM version to be installed and used
-    type: string
     required: false
     default: 'latest'
 
