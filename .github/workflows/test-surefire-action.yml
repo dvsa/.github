@@ -25,3 +25,5 @@ jobs:
         run: npm ci
       - name: Run tests
         run: npm test
+      - name: Check dist is up to date
+        run: npm run package && git diff --exit-code dist/
