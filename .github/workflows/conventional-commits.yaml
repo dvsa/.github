@@ -19,6 +19,7 @@ jobs:
   check-pr-title:
     name: Check PR title
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     env:
       INPUT: ${{ inputs.title || github.event.pull_request.title }}
     steps:
