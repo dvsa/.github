@@ -1,0 +1,25 @@
+name: Read Terraform version
+description: Read an exact Terraform version from the repository root .terraform-version file
+outputs:
+  version:
+    description: Terraform CLI version
+    value: ${{ steps.read.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - id: read
+      shell: bash
+      run: |
+        version_file="$GITHUB_WORKSPACE/.terraform-version"
+        if [[ ! -f "$version_file" ]]; then
+          echo "::error file=.terraform-version::Required version file was not found."
+          exit 1
+        fi
+
+        version=$(<"$version_file")
+        if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error file=.terraform-version::Expected an exact Terraform version (major.minor.patch)."
+          exit 1
+        fi
+
+        printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
