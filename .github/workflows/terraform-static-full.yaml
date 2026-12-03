@@ -7,7 +7,7 @@ on:
         description: Terraform CLI version to use
         required: false
         type: string
-        default: '1.17.2'
+        default: 'latest'
 
   workflow_dispatch:
     inputs:
@@ -15,7 +15,7 @@ on:
         description: Terraform CLI version to use
         required: false
         type: string
-        default: '1.17.2'
+        default: 'latest'
 
 jobs:
   terraform-checkov:

@@ -484,7 +484,7 @@ None
 
 ### Inputs
 
-- `terraform_version` (optional): Terraform CLI version to install. Defaults to `1.17.2`.
+- `terraform_version` (optional): Terraform CLI version to install. Defaults to `latest`.
 
 ```yaml
 jobs:
@@ -524,7 +524,7 @@ None
 
 When called form the project repositories the owners will need to specify a schedule. This will need to be specified in the 'on' trigger as part of the workflow (example provided below for every Monday at 0600).
 
-- `terraform_version` (optional): Terraform CLI version to install. Defaults to `1.17.2`.
+- `terraform_version` (optional): Terraform CLI version to install. Defaults to `latest`.
 
 ```YAML
 
