@@ -1,0 +1,52 @@
+name: Read Terraform version
+description: Read an exact Terraform version from a .terraform-version file
+inputs:
+  version_file:
+    description: Path to the .terraform-version file relative to the repository root
+    required: false
+    default: .terraform-version
+outputs:
+  version:
+    description: Terraform CLI version
+    value: ${{ steps.read.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - id: read
+      shell: bash
+      env:
+        TERRAFORM_VERSION_FILE: ${{ inputs.version_file }}
+      run: |
+        if [[ "$TERRAFORM_VERSION_FILE" = /* ]]; then
+          echo "::error::The version_file input must be relative to the repository root."
+          exit 1
+        fi
+
+        workspace="$(cd "$GITHUB_WORKSPACE" && pwd -P)"
+        version_file="$workspace/$TERRAFORM_VERSION_FILE"
+        if [[ ! -f "$version_file" ]]; then
+          echo "::error::Terraform version file was not found."
+          exit 1
+        fi
+
+        version_file="$(realpath "$version_file")"
+        case "$version_file" in
+          "$workspace"/*) ;;
+          *)
+            echo "::error::The version_file input must resolve inside the repository."
+            exit 1
+            ;;
+        esac
+
+        if IFS= read -r -d '' _ < "$version_file"; then
+          echo "::error::Terraform version file must not contain NUL bytes."
+          exit 1
+        fi
+
+        version=$(<"$version_file")
+        if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::Expected an exact Terraform version (major.minor.patch)."
+          exit 1
+        fi
+
+        printf 'version=%s\n' "$version" >> "$GITHUB_OUTPUT"
