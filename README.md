@@ -458,7 +458,7 @@ IDE integration matches those on the Snyk website.
 
 This workflow can be used to check against known configuration vulnerabilities, formatting and linting issues within the terraform code. It will also scan any containers (incl. dev containers) that exist within that repo.
 
-This is configured to run on PR to help with reviews of the terraform code quality, and it does not need any inputs. They Checkov scan and changed file scan run in parrallel.
+This is configured to run on PR to help with reviews of the terraform code quality. It accepts an optional `terraform_version` input; the Checkov scan and changed file scan run in parrallel.
 
 From a security scan perspective the Checkov scans will scan recursively any configuration files from the root of the repo. It may inadvertantly scan any other files that fall within the remit of the checkov scans as well.
 
@@ -484,7 +484,15 @@ None
 
 ### Inputs
 
-None
+- `terraform_version` (optional): Terraform CLI version to install. Defaults to `latest`.
+
+```yaml
+jobs:
+  terraform-static:
+    uses: dvsa/.github/.github/workflows/terraform-static.yaml@v7
+    with:
+      terraform_version: '1.17.2'
+```
 
 ## The Terraform `terraform-static-full.yaml` workflow
 
@@ -515,6 +523,8 @@ None
 ### Inputs
 
 When called form the project repositories the owners will need to specify a schedule. This will need to be specified in the 'on' trigger as part of the workflow (example provided below for every Monday at 0600).
+
+- `terraform_version` (optional): Terraform CLI version to install. Defaults to `latest`.
 
 ```YAML
 
