@@ -2,6 +2,12 @@ name: terraform-static
 
 on:
   workflow_call:
+    inputs:
+      terraform_version:
+        description: Terraform CLI version to use
+        required: false
+        type: string
+        default: 'latest'
 
 jobs:
   terraform-checkov:
@@ -62,7 +68,9 @@ jobs:
         working-directory: ./
     steps:
       - uses: actions/checkout@v7
-      - uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ inputs.terraform_version }}
       - run: terraform fmt -check -no-color -recursive ${{ needs.check-changed-files.outputs.tf_files }}
       - if: failure()
         name: Output to summary
@@ -81,6 +89,9 @@ jobs:
         working-directory: ./
     steps:
       - uses: actions/checkout@v7
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ inputs.terraform_version }}
       - uses: actions/cache@v6
         name: Cache plugin dir
         with:
