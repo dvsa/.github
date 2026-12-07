@@ -1,5 +1,22 @@
 # Changelog
 
+## [7.2.0](https://github.com/dvsa/.github/compare/v7.1.1...v7.2.0) (2026-12-07)
+
+
+### Features
+
+* **terraform:** add shared version-file reader ([#142](https://github.com/dvsa/.github/issues/142)) ([7661d4e](https://github.com/dvsa/.github/commit/7661d4e0fb016ac989667ae7466270afa75be47e))
+
+
+### Bug Fixes
+
+* install Terraform in static workflows ([#139](https://github.com/dvsa/.github/issues/139)) ([eb84d00](https://github.com/dvsa/.github/commit/eb84d00e57d7e8baf888b889b5348cf641992313))
+
+
+### Miscellaneous
+
+* **terraform:** upgrade composites to setup-terraform v4 ([#141](https://github.com/dvsa/.github/issues/141)) ([b43b78d](https://github.com/dvsa/.github/commit/b43b78d1a7d437b1deb3d2665593c68c2cdbe7d2))
+
 ## [7.1.1](https://github.com/dvsa/.github/compare/v7.1.0...v7.1.1) (2026-11-27)
 
 
