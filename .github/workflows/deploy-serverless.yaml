@@ -1,0 +1,163 @@
+name: Deploy Serverless Service
+
+# Reusable workflow for deploying a Serverless Framework (or CDK / direct
+# AWS CLI) service across DVSA's standard 4-environment × 2-account layout:
+#
+#   AWS account   Environment
+#   ------------  ------------------
+#   nonprod       dev, int, prep
+#   prod          prod
+#
+# Each environment is a GitHub Environment on the caller repo carrying three
+# `vars`:  AWS_ACCOUNT_ID, AWS_DEPLOY_ROLE, AWS_REGION
+# plus any env-scoped secrets the deploy command needs. `prod` MUST have
+# required reviewers (TSS) configured in the Environment protection rules.
+#
+# Invoke from a repo via:
+#   jobs:
+#     deploy-dev:
+#       uses: dvsa/.github/.github/workflows/deploy-serverless.yaml@v7
+#       with: { environment: dev, artifact-name: service-artifact }
+#       secrets: inherit
+#     deploy-int:
+#       needs: deploy-dev
+#       uses: dvsa/.github/.github/workflows/deploy-serverless.yaml@v7
+#       with: { environment: int, artifact-name: service-artifact }
+#       secrets: inherit
+#     deploy-prep:
+#       needs: deploy-int
+#       uses: dvsa/.github/.github/workflows/deploy-serverless.yaml@v7
+#       with: { environment: prep, artifact-name: service-artifact }
+#       secrets: inherit
+#     deploy-prod:
+#       needs: deploy-prep
+#       uses: dvsa/.github/.github/workflows/deploy-serverless.yaml@v7
+#       with: { environment: prod, artifact-name: service-artifact }
+#       secrets: inherit
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: GitHub Environment name — dev, int, prep, or prod.
+        required: true
+        type: string
+      artifact-name:
+        description: Build artifact uploaded by CI. Empty = build in place.
+        required: false
+        type: string
+        default: ''
+      artifact-path:
+        description: Directory to unpack the artifact into.
+        required: false
+        type: string
+        default: 'artifacts'
+      artifact-run-id:
+        description: >-
+          Run ID that produced the artifact. Set to
+          `${{ github.event.workflow_run.id }}` when CD is `workflow_run`
+          triggered by a separate CI workflow — the default behaviour of
+          `actions/download-artifact` looks only at the current run.
+        required: false
+        type: string
+        default: ''
+      deploy-command:
+        description: Shell command executed to perform the deploy.
+        required: false
+        type: string
+        default: 'npx serverless deploy --stage ${{ inputs.environment }} --conceal'
+      node-version:
+        description: Node version override. Empty uses the project's .nvmrc.
+        required: false
+        type: string
+        default: ''
+      install-deps:
+        description: Whether to run npm ci before deploying.
+        required: false
+        type: boolean
+        default: true
+    secrets:
+      ACCESS_TOKEN:
+        description: GitHub token for private npm registry (GitHub Packages).
+        required: false
+
+permissions:
+  contents: read
+  id-token: write  # OIDC assume-role
+  actions:  read   # needed when downloading an artifact from a different run
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.environment }}
+
+    steps:
+      - name: Validate environment input
+        env:
+          ENV: ${{ inputs.environment }}
+        run: |
+          case "$ENV" in
+            dev|int|prep|prod) ;;
+            *) echo "::error::environment must be one of dev|int|prep|prod (got '$ENV')"; exit 1 ;;
+          esac
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install dependencies
+        if: ${{ inputs.install-deps }}
+        uses: dvsa/.github/.github/actions/install-deps@v7
+        with:
+          node-version: ${{ inputs.node-version }}
+
+      - name: Configure npm authentication
+        if: ${{ inputs.install-deps && secrets.ACCESS_TOKEN != '' }}
+        env:
+          ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
+        run: echo "//npm.pkg.github.com/:_authToken=$ACCESS_TOKEN" >> ~/.npmrc
+
+      - name: Download build artifact
+        if: ${{ inputs.artifact-name != '' }}
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: ${{ inputs.artifact-path }}
+          # Set run-id + github-token only when a caller is pulling from a
+          # different run (e.g. CD triggered by workflow_run on a prior CI
+          # run). Empty strings fall back to the current run's artifacts.
+          run-id:       ${{ inputs.artifact-run-id }}
+          github-token: ${{ inputs.artifact-run-id != '' && secrets.GITHUB_TOKEN || '' }}
+
+      - name: Assume AWS role (OIDC)
+        uses: dvsa/.github/.github/actions/aws-auth@v7
+        with:
+          aws_role:       ${{ vars.AWS_DEPLOY_ROLE }}
+          aws_account_id: ${{ vars.AWS_ACCOUNT_ID }}
+          aws_region:     ${{ vars.AWS_REGION }}
+
+      - name: Deploy
+        env:
+          ACCESS_TOKEN: ${{ secrets.ACCESS_TOKEN }}
+        run: ${{ inputs.deploy-command }}
+
+      - name: Deploy summary
+        if: ${{ always() }}
+        env:
+          ENV: ${{ inputs.environment }}
+          STATUS: ${{ job.status }}
+          ACCOUNT: ${{ vars.AWS_ACCOUNT_ID }}
+          REGION: ${{ vars.AWS_REGION }}
+          SHA: ${{ github.sha }}
+        run: |
+          {
+            echo "## Deploy to \`$ENV\` — $STATUS"
+            echo
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| AWS account | \`$ACCOUNT\` |"
+            echo "| Region | \`$REGION\` |"
+            echo "| Commit | \`$SHA\` |"
+            echo "| Actor | @${{ github.actor }} |"
+          } >> "$GITHUB_STEP_SUMMARY"

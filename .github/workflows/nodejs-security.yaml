@@ -1,4 +1,4 @@
-name: Synk Security run
+name: Snyk Security run
 on:
   workflow_call:
     inputs:
@@ -16,10 +16,14 @@ on:
 jobs:
   security:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - name: Run Snyk to check for vulnerabilities
-        uses: snyk/actions/node@master
+        # Pinned to v1 (the only semver-tagged release of snyk/actions);
+        # Snyk historically only publishes @master, but v1 is a stable
+        # synonym and matches RFC-001 §3.6 (no floating default-branch refs).
+        uses: snyk/actions/node@v1
         continue-on-error: ${{ inputs.continue-on-error }}
         env:
           SNYK_TOKEN: ${{ secrets.SNYK_TOKEN }}

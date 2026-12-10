@@ -1,0 +1,95 @@
+name: Deploy documentation
+
+# Reusable workflow for Docusaurus-style documentation hosted at /website
+# with sources in /docs. Builds on every call; deploys to GitHub Pages when
+# `deploy: true`.
+#
+# Invoke from a repo via:
+#   jobs:
+#     docs:
+#       uses: dvsa/.github/.github/workflows/deploy-docs.yaml@v7
+#       with:
+#         deploy: ${{ github.ref == 'refs/heads/main' }}
+
+on:
+  workflow_call:
+    inputs:
+      deploy:
+        description: Whether to deploy to GitHub Pages.
+        required: true
+        type: boolean
+        default: false
+      working-directory:
+        description: Directory containing the Docusaurus site (package.json).
+        required: false
+        type: string
+        default: 'website'
+      sources:
+        description: Newline-separated sparse-checkout paths.
+        required: false
+        type: string
+        default: |
+          website
+          docs
+      build-command:
+        required: false
+        type: string
+        default: 'npm run build'
+      build-output:
+        description: Path to the built site, relative to working-directory.
+        required: false
+        type: string
+        default: 'build'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          sparse-checkout: ${{ inputs.sources }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+          cache: npm
+          cache-dependency-path: ${{ inputs.working-directory }}/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build
+        run: ${{ inputs.build-command }}
+
+      - name: Upload pages artefact
+        if: ${{ inputs.deploy }}
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ inputs.working-directory }}/${{ inputs.build-output }}
+
+  deploy:
+    name: Deploy
+    if: ${{ inputs.deploy }}
+    needs: [build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
